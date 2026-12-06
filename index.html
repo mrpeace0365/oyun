@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Yıldız Avcısı - HTML5 Oyun Şablonu</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --text-color: #f8fafc;
+            --panel-bg: rgba(30, 41, 59, 0.85);
+            --accent: #38bdf8;
+            --danger: #f43f5e;
+            --gold: #fbbf24;
+        }
+
+        [data-theme="light"] {
+            --bg-color: #f1f5f9;
+            --text-color: #0f172a;
+            --panel-bg: rgba(255, 255, 255, 0.9);
+            --accent: #0284c7;
+            --danger: #e11d48;
+            --gold: #d97706;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        #ui-bar {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .hud-box {
+            background: var(--panel-bg);
+            padding: 8px 16px;
+            border-radius: 12px;
+            font-weight: 700;
+            font-size: 1rem;
+            backdrop-filter: blur(6px);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            pointer-events: auto;
+        }
+
+        #theme-toggle {
+            cursor: pointer;
+            border: 1px solid var(--accent);
+            color: var(--text-color);
+            background: var(--panel-bg);
+            padding: 8px 12px;
+            border-radius: 12px;
+            font-size: 0.9rem;
+            font-weight: 600;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        #overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(4px);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .card {
+            background: var(--panel-bg);
+            color: var(--text-color);
+            padding: 32px;
+            border-radius: 20px;
+            max-width: 400px;
+            width: 100%;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            font-size: 1.8rem;
+            margin-bottom: 10px;
+            color: var(--accent);
+        }
+
+        p {
+            font-size: 0.95rem;
+            line-height: 1.5;
+            margin-bottom: 24px;
+            opacity: 0.9;
+        }
+
+        button#start-btn {
+            background: var(--accent);
+            color: #fff;
+            border: none;
+            padding: 14px 32px;
+            font-size: 1.1rem;
+            font-weight: 700;
+            border-radius: 12px;
+            cursor: pointer;
+            width: 100%;
+            transition: transform 0.1s, opacity 0.2s;
+        }
+
+        button#start-btn:active {
+            transform: scale(0.97);
+        }
+
+        footer {
+            position: absolute;
+            bottom: 8px;
+            width: 100%;
+            text-align: center;
+            font-size: 0.75rem;
+            opacity: 0.5;
+            pointer-events: none;
+            z-index: 10;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-bar">
+        <div class="hud-box">Skor: <span id="score-val">0</span> | En Yüksek: <span id="high-score-val">0</span></div>
+        <button id="theme-toggle">Tema Değiştir</button>
+    </div>
+
+    <div id="overlay">
+        <div class="card">
+            <h1 id="overlay-title">Yıldız Avcısı</h1>
+            <p id="overlay-desc">Sarı yıldızları topla, kırmızı engellerden kaç!<br><small>(Dokunarak, fareyle veya ok tuşlarıyla hareket et)</small></p>
+            <button id="start-btn">Oyuna Başla</button>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+    <footer>ABBAYRAKTAR Hizmetidir...</footer>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const overlay = document.getElementById('overlay');
+        const overlayTitle = document.getElementById('overlay-title');
+        const overlayDesc = document.getElementById('overlay-desc');
+        const startBtn = document.getElementById('start-btn');
+        const scoreEl = document.getElementById('score-val');
+        const highScoreEl = document.getElementById('high-score-val');
+        const themeToggle = document.getElementById('theme-toggle');
+
+        // Tema Yönetimi
+        let isLight = localStorage.getItem('game_theme') === 'light';
+        if (isLight) document.documentElement.setAttribute('data-theme', 'light');
+
+        themeToggle.addEventListener('click', () => {
+            isLight = !isLight;
+            if (isLight) {
+                document.documentElement.setAttribute('data-theme', 'light');
+                localStorage.setItem('game_theme', 'light');
+            } else {
+                document.documentElement.removeAttribute('data-theme');
+                localStorage.setItem('game_theme', 'dark');
+            }
+        });
+
+        // Ekran Boyutlandırma (Retina / Yüksek DPI Uyumlu)
+        let width, height;
+        function resize() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+            if (player) player.y = height - 80;
+        }
+        window.addEventListener('resize', resize);
+
+        // Oyun Değişkenleri
+        let score = 0;
+        let highScore = parseInt(localStorage.getItem('yildiz_highscore')) || 0;
+        highScoreEl.textContent = highScore;
+        let gameRunning = false;
+        let animationId;
+        let items = [];
+        let spawnTimer = 0;
+        let difficulty = 1;
+
+        const player = {
+            x: window.innerWidth / 2,
+            y: window.innerHeight - 80,
+            radius: 22,
+            speed: 8
+        };
+
+        // Kontroller (Klavye, Fare ve Dokunmatik)
+        const keys = { ArrowLeft: false, ArrowRight: false };
+        window.addEventListener('keydown', e => { if (e.key in keys) keys[e.key] = true; });
+        window.addEventListener('keyup', e => { if (e.key in keys) keys[e.key] = false; });
+
+        function handlePointerMove(clientX) {
+            if (!gameRunning) return;
+            player.x = Math.max(player.radius, Math.min(width - player.radius, clientX));
+        }
+
+        canvas.addEventListener('mousemove', e => handlePointerMove(e.clientX));
+        canvas.addEventListener('touchmove', e => {
+            e.preventDefault();
+            handlePointerMove(e.touches[0].clientX);
+        }, { passive: false });
+        canvas.addEventListener('touchstart', e => {
+            if (gameRunning) handlePointerMove(e.touches[0].clientX);
+        }, { passive: true });
+
+        // Nesne Üretimi
+        function spawnItem() {
+            const isStar = Math.random() > 0.35; // %65 Yıldız, %35 Engel
+            const radius = isStar ? 14 : 18;
+            items.push({
+                x: Math.random() * (width - radius * 2) + radius,
+                y: -30,
+                radius: radius,
+                speed: (Math.random() * 2 + 3) * difficulty,
+                type: isStar ? 'star' : 'enemy'
+            });
+        }
+
+        // Oyun Döngüsü
+        function update() {
+            if (!gameRunning) return;
+
+            // Klavye Hareketi
+            if (keys.ArrowLeft) player.x -= player.speed;
+            if (keys.ArrowRight) player.x += player.speed;
+            player.x = Math.max(player.radius, Math.min(width - player.radius, player.x));
+
+            // Zorluk ve Üretim
+            spawnTimer++;
+            const spawnRate = Math.max(20, Math.floor(55 / difficulty));
+            if (spawnTimer >= spawnRate) {
+                spawnItem();
+                spawnTimer = 0;
+            }
+
+            // Nesneleri Güncelle ve Çarpışma Kontrolü
+            for (let i = items.length - 1; i >= 0; i--) {
+                const item = items[i];
+                item.y += item.speed;
+
+                const dist = Math.hypot(player.x - item.x, player.y - item.y);
+                if (dist < player.radius + item.radius) {
+                    if (item.type === 'star') {
+                        score += 10;
+                        scoreEl.textContent = score;
+                        difficulty = 1 + (score / 250);
+                        items.splice(i, 1);
+                        continue;
+                    } else {
+                        endGame();
+                        return;
+                    }
+                }
+
+                if (item.y - item.radius > height) {
+                    items.splice(i, 1);
+                }
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, width, height);
+
+            // Oyuncu Çizimi
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+            ctx.fillStyle = isLight ? '#0284c7' : '#38bdf8';
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = isLight ? '#0369a1' : '#bae6fd';
+            ctx.stroke();
+
+            // Nesnelerin Çizimi
+            items.forEach(item => {
+                ctx.beginPath();
+                ctx.arc(item.x, item.y, item.radius, 0, Math.PI * 2);
+                if (item.type === 'star') {
+                    ctx.fillStyle = isLight ? '#d97706' : '#fbbf24';
+                } else {
+                    ctx.fillStyle = isLight ? '#e11d48' : '#f43f5e';
+                }
+                ctx.fill();
+            });
+        }
+
+        function loop() {
+            update();
+            draw();
+            if (gameRunning) {
+                animationId = requestAnimationFrame(loop);
+            }
+        }
+
+        function startGame() {
+            resize();
+            score = 0;
+            difficulty = 1;
+            items = [];
+            player.x = width / 2;
+            scoreEl.textContent = '0';
+            overlay.style.display = 'none';
+            gameRunning = true;
+            loop();
+        }
+
+        function endGame() {
+            gameRunning = false;
+            cancelAnimationFrame(animationId);
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('yildiz_highscore', highScore);
+                highScoreEl.textContent = highScore;
+            }
+            overlayTitle.textContent = 'Oyun Bitti!';
+            overlayDesc.innerHTML = `Skorun: <strong>${score}</strong><br>En Yüksek Skor: <strong>${highScore}</strong>`;
+            startBtn.textContent = 'Tekrar Oyna';
+            overlay.style.display = 'flex';
+        }
+
+        startBtn.addEventListener('click', startGame);
+        resize();
+    </script>
+</body>
+</html>
